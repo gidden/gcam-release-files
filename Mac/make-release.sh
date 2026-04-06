@@ -1,9 +1,16 @@
 #!/bin/bash
+#
+# Call this script as:
+# $ bash /path/to/make-release.sh /path/to/gcam-folder /path/to/previous-release-with-libs
 
-WORKSPACE=~/models/gcam-github
-RELEASE_FILES=~/models/gcam-release-files
+MAC_RELEASE_FILES=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd ) # path to the directory where this file sits
+
+
+# Define WORKSPACE path absolutely or relative to location of make-release.sh 
+WORKSPACE="$1"
+# Define RELEASE_FILES path absolutely or relative to WORKSPACE
+RELEASE_VERSION_PATH="$2"
 GCAM_VERSION='8.2'
-cd $WORKSPACE
 
 # git remote add stash https://stash.pnnl.gov/scm/jgcri/gcam-core.git
 # git pull stash master
@@ -12,18 +19,39 @@ cd $WORKSPACE
 # git push origin master
 # git push origin gcam-v${GCAM_VERSION}
 
+# move to workspace
+cd $WORKSPACE
+
+# Copy over lib files
+mkdir -p ./libs
+cp -r $RELEASE_VERSION_PATH/libs/* ./libs/
+cp -r $RELEASE_VERSION_PATH/ModelInterface/* ./ModelInterface/
+
+# set env vars
+export JARS_LIB=../libs/jars/* # this is weird because it has to be relative to the exe folder
+export MACOSX_DEPLOYMENT_TARGET=12
+
+# build gcam and gcam data
+make clean
+make install_hector
+make -j 20 
+make drake
+
 # Clean exe
 rm -rf input/gcamdata/.drake
 rm -rf input/gcamdata/renv/library
+rm -rf input/gcamdata/.Rproj.user/
+rm -rf input/gcamdata/outputs/
 rm -f exe/debug*
 rm -f exe/logs/*
 rm -f exe/restart/*
 cp exe/configuration_ref.xml exe/configuration.xml
 touch exe/.basexhome
+rm -f ModelInterface/logs/*
 
-cp "${RELEASE_FILES}/Mac/run-gcam.command" ./exe/
-cp -r "${RELEASE_FILES}/Additional Licenses" ./
-cp "${RELEASE_FILES}/Mac/model_interface.properties" ./ModelInterface/
+cp "${MAC_RELEASE_FILES}/run-gcam.command" ./exe/
+cp -r "${MAC_RELEASE_FILES}/../Additional Licenses" ./
+cp "${MAC_RELEASE_FILES}/model_interface.properties" ./ModelInterface/
 
 # TODO: build ModelInterface.app
 
@@ -31,8 +59,8 @@ cp "${RELEASE_FILES}/Mac/model_interface.properties" ./ModelInterface/
 # MACOSX_DEPLOYMENT_TARGET = 10.9
 # Double check file list
 rm -f file_list_expanded
-IFS=$'\n'
-for f in `cat ${RELEASE_FILES}/Mac/mac_files`; do find $f -type f | grep -v '.basex$' >> file_list_expanded; find $f -type l >> file_list_expanded; done
+IFS=$'\r\n'
+for f in `cat ${MAC_RELEASE_FILES}/mac_files`; do find $f -type f | grep -v '.basex$' >> file_list_expanded; find $f -type l >> file_list_expanded; done
 unset IFS
 echo 'libs/java' >> file_list_expanded
 # TODO: automate checks to ensure no proprietary data
